@@ -23,12 +23,14 @@ avec une **repair loop**, propose une **analyse autonome** avec **Human-in-the-L
 
 ```
  Streamlit (app.py)  ──question──▶  Agent ReAct (agent.py, LangGraph + mémoire MemorySaver)
-   chat · bouton « Analyser »            │ system prompt · LLM (Ollama llama3.2)
-   Human-in-the-Loop                     ├──▶ tools MCP  ──stdio──▶  mcp_chess_server.py (FastMCP + DuckDB)
+   discussion · analyse guidée           │ system prompt · LLM (Ollama llama3.2)
+   (Human-in-the-Loop)                   ├──▶ tools MCP  ──stdio──▶  mcp_chess_server.py (FastMCP + DuckDB)
         ▲                                │      stats_ouvertures · stats_par_elo · stats_par_cadence
         │                                │
         │                                └──▶ tool local make_chart (viz.py)
         └──── graphique Plotly ◀── LLM écrit le code Plotly ─▶ sandbox ─▶ erreur ? ─▶ repair loop (3 essais)
+
+ Tableau de bord (dashboard.py) : tools MCP ─▶ le LLM choisit un graphique ─▶ même repair loop ─▶ cache
 ```
 
 | Fichier | Rôle |
