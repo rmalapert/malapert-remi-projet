@@ -1,0 +1,13 @@
+﻿# Serveur MCP, agent, LLM
+langchain>=1.0
+langchain-openai
+langchain-mcp-adapters
+langgraph
+mcp
+# Donnees et graphiques
+pandas
+duckdb
+plotly
+# Interface et notebook
+streamlit
+ipykernel

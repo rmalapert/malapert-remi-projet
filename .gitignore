@@ -1,0 +1,16 @@
+﻿# Environnement Python et fichiers temporaires
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+
+# Fichiers générés par l'application
+assets/*.html
+assets/dernier_graphique.json
+assets/dashboard_cache.json
+
+# Données brutes : elles contiennent les pseudos des joueurs (voir data/SOURCE.md pour les retélécharger)
+data/games.csv
+
+# Secrets éventuels : aucune clé ne doit entrer dans le dépôt
+.env
+.streamlit/secrets.toml
