@@ -1,13 +1,15 @@
-﻿# Serveur MCP, agent, LLM
-langchain>=1.0
-langchain-openai
-langchain-mcp-adapters
-langgraph
-mcp
-# Donnees et graphiques
-pandas
-duckdb
-plotly
-# Interface et notebook
-streamlit
-ipykernel
+﻿# Versions avec lesquelles le projet a été testé (Python 3.12)
+# Serveur MCP, agent, LLM
+langchain==1.5.2
+langchain-openai==1.8.5
+langchain-mcp-adapters==0.3.2
+langgraph==1.2.24
+mcp==1.30.0
+# Données et graphiques
+pandas==3.1.1
+duckdb==2.0.1
+plotly==7.1.0
+# Interface et notebook (nbformat : nécessaire pour afficher les graphiques Plotly dans le notebook)
+streamlit==1.67.0
+ipykernel==7.4.0
+nbformat==5.11.1
