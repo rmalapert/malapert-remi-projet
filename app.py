@@ -22,15 +22,16 @@ import plotly.io as pio
 import streamlit as st
 
 import dashboard
+import theme
 import viz
 from agent import appeler_tool_sync, run_agent_sync   # versions bloquantes (voir agent.py)
 from llm import get_llm
 
 st.set_page_config(page_title="Assistant Échecs", page_icon="♟️", layout="wide")
 
-PAGE_DASHBOARD = "📊 Tableau de bord"
-PAGE_CHAT = "💬 Discuter avec les données"
-PAGE_HITL = "🧭 Analyse guidée"
+PAGE_DASHBOARD = "♜ Tableau de bord"
+PAGE_CHAT = "♞ Discuter avec les données"
+PAGE_HITL = "♝ Analyse guidée"
 
 # Menu de l'analyse guidée. La valeur indique si le petit modèle a réussi cette demande lors de nos tests :
 # on l'affiche à l'utilisateur au lieu de le cacher.
@@ -50,10 +51,10 @@ PROPOSITIONS_DEFAUT = [demande for demande, fiable in MENU_GRAPHIQUES.items() if
 
 # Questions proposées sous forme de boutons sur la page de discussion
 EXEMPLES = [
-    ("♟️ Ouvertures", "Quelles sont les 5 ouvertures les plus jouées ?"),
-    ("🎓 Niveau", "Comment le niveau des joueurs change-t-il la durée des parties ?"),
-    ("🔗 Deux tools", "Compare la fin des parties selon le niveau Elo et selon la cadence."),
-    ("📈 Graphique", "Fais un graphique en barres du nombre moyen de coups par cadence."),
+    ("♘ Ouvertures", "Quelles sont les 5 ouvertures les plus jouées ?"),
+    ("♕ Niveau", "Comment le niveau des joueurs change-t-il la durée des parties ?"),
+    ("♗ Deux tools", "Compare la fin des parties selon le niveau Elo et selon la cadence."),
+    ("♖ Graphique", "Fais un graphique en barres du nombre moyen de coups par cadence."),
 ]
 
 
@@ -138,11 +139,20 @@ def message(role: str, texte: str, figure=None, etapes: list | None = None) -> d
     return {"role": role, "texte": texte, "figure": figure, "etapes": etapes or []}
 
 
+def tracer(figure, cle: str):
+    """Affiche un graphique aux couleurs du thème (theme=None : Streamlit ne remplace pas nos couleurs)."""
+    st.plotly_chart(theme.habiller(figure), width="stretch", key=cle, theme=None)
+
+
+def avatar(role: str) -> str:
+    return "♟️" if role == "assistant" else "👤"
+
+
 def afficher_message(numero: int, msg: dict):
-    with st.chat_message(msg["role"]):
+    with st.chat_message(msg["role"], avatar=avatar(msg["role"])):
         st.write(msg["texte"])
         if msg["figure"] is not None:
-            st.plotly_chart(msg["figure"], width="stretch", key=f"chat_{numero}")
+            tracer(msg["figure"], f"chat_{numero}")
         # Le petit modèle peut mal recopier les chiffres : on montre toujours ceux des tools
         chiffres = chiffres_des_tools(msg["etapes"])
         if chiffres:
@@ -160,7 +170,7 @@ def afficher_message(numero: int, msg: dict):
 def afficher_resultat_graphique(res: dict):
     """Affiche le résultat de viz.generer_graphique : figure + infos sur la repair loop."""
     if res["ok"]:
-        st.plotly_chart(res["fig"], width="stretch", key="hitl")
+        tracer(res["fig"], "hitl")
         st.caption(f"Graphique généré en {res['essais']} essai(s) (repair loop, maximum {viz.MAX_ESSAIS}).")
         st.info("La repair loop corrige les plantages, pas les erreurs de calcul : "
                 "comparez avec les chiffres de référence ci-dessous.")
@@ -182,7 +192,7 @@ def afficher_carte(question: dict, carte: dict):
     if carte["ok"]:
         figure = pio.from_json(carte["figure_json"])
         figure.update_layout(height=380)
-        st.plotly_chart(figure, width="stretch", key=f"carte_{question['cle']}")
+        tracer(figure, f"carte_{question['cle']}")
         st.caption(f"Graphique retenu : « {carte['demande']} » · {carte['essais']} essai(s)")
     else:
         st.warning("Le LLM n'a produit aucun graphique exploitable. "
@@ -203,7 +213,7 @@ def page_tableau_de_bord():
     texte, bouton = st.columns([4, 1], vertical_alignment="center")
     texte.caption("Pour chaque question, le LLM choisit un graphique parmi ceux possibles puis écrit son code, "
                   "sans validation humaine.")
-    if bouton.button("🔄 Régénérer", width="stretch"):
+    if bouton.button("Régénérer", icon=":material/refresh:", width="stretch"):
         dashboard.effacer_cache()
         st.rerun()
 
@@ -211,7 +221,7 @@ def page_tableau_de_bord():
     haut = st.container()                      # les ouvertures prennent toute la largeur (noms longs)
     gauche, droite = st.columns(2)
     for question, zone in zip(dashboard.QUESTIONS, [haut, gauche, droite]):
-        with zone.container(border=True):
+        with zone.container(border=True, key=f"panneau_{question['cle']}"):
             st.subheader(question["titre"])
             st.caption(question["question"])
             cle = question["cle"]
@@ -242,9 +252,9 @@ def page_discussion():
     question = st.chat_input("Posez une question sur les parties") or exemple
     if question:
         st.session_state.historique.append(message("user", question))
-        with st.chat_message("user"):
+        with st.chat_message("user", avatar=avatar("user")):
             st.write(question)
-        with st.chat_message("assistant"):
+        with st.chat_message("assistant", avatar=avatar("assistant")):
             with st.spinner("L'agent réfléchit…"):
                 try:
                     avant = date_dernier_graphique()
@@ -270,12 +280,12 @@ def aller_a(etape: str | None):
 
 def page_analyse_guidee():
     etape = st.session_state.etape_hitl
-    st.markdown("  →  ".join(f"**:green[{nom}]**" if cle == etape else nom for cle, nom in ETAPES_HITL.items()))
+    st.markdown("  →  ".join(f"**:primary[{nom}]**" if cle == etape else nom for cle, nom in ETAPES_HITL.items()))
 
     if etape is None:
         st.write("L'agent cherche les tendances des données. Vous choisissez ensuite le graphique, "
                  "et rien n'est généré sans votre validation.")
-        if st.button("🔎 Analyser les tendances", type="primary"):
+        if st.button("Analyser les tendances", icon=":material/search:", type="primary"):
             with st.spinner("L'agent analyse le jeu de données (quelques minutes avec un modèle local)…"):
                 try:
                     texte, etapes = run_agent_sync(
@@ -291,7 +301,7 @@ def page_analyse_guidee():
             aller_a("choix")
         return
 
-    with st.container(border=True):
+    with st.container(border=True, key="panneau_tendances"):
         st.markdown("**Tendances trouvées par l'agent**")
         afficher_message(-1, st.session_state.tendances)
 
@@ -304,14 +314,14 @@ def page_analyse_guidee():
         continuer, annuler = st.columns(2)
         if continuer.button("Continuer avec ce choix", type="primary", width="stretch"):
             aller_a("validation")
-        if annuler.button("❌ Annuler", width="stretch"):
+        if annuler.button("Annuler", icon=":material/close:", width="stretch"):
             aller_a(None)
 
     elif etape == "validation":
         st.subheader("Valider, modifier ou annuler")
         demande = st.text_area("Demande envoyée au LLM (modifiable) :", st.session_state.choix)
         valider, annuler = st.columns(2)
-        if valider.button("✅ Valider et générer", type="primary", width="stretch"):
+        if valider.button("Valider et générer", icon=":material/check:", type="primary", width="stretch"):
             with st.spinner("Génération du graphique (avec repair loop)…"):
                 try:
                     st.session_state.resultat_hitl = viz.generer_graphique(demande)
@@ -319,7 +329,7 @@ def page_analyse_guidee():
                     st.error(f"Génération impossible (LLM indisponible ?) : {e}")
                     return
             aller_a("resultat")
-        if annuler.button("❌ Annuler", width="stretch"):
+        if annuler.button("Annuler", icon=":material/close:", width="stretch"):
             aller_a(None)
 
     elif etape == "resultat":
@@ -348,11 +358,13 @@ if "thread_id" not in st.session_state:
 # ---------------------------------------------------------------------------
 # Barre latérale et affichage de la page choisie
 # ---------------------------------------------------------------------------
+theme.appliquer()
+
 with st.sidebar:
-    st.title("♟️ Échecs")
+    st.title("♚ Échecs")
     page = st.radio("Navigation", [PAGE_DASHBOARD, PAGE_CHAT, PAGE_HITL], key="page", label_visibility="collapsed")
     st.divider()
-    if st.button("🗑️ Nouvelle conversation", width="stretch"):
+    if st.button("Nouvelle conversation", icon=":material/delete:", width="stretch"):
         for cle in list(st.session_state.keys()):
             if cle != "page":
                 del st.session_state[cle]
@@ -367,7 +379,7 @@ with st.sidebar:
     st.caption(f"Modèle : {os.environ.get('CHESS_MODEL', 'llama3.2')}  \n"
                "Données : Lichess 2013-2017, Kaggle datasnaek/chess")
 
-st.title(page)
+theme.banniere(page)
 
 if not llm_disponible():
     st.error("Le modèle de langage est injoignable. Lancez `ollama serve` (puis `ollama pull llama3.2`), "

@@ -1,7 +1,17 @@
-# Apparence de l'application (couleur principale : vert « échiquier »)
+# Apparence « club d'échecs » : tons mats bois et ivoire (le reste du style est dans theme.py)
 [theme]
-primaryColor = "#4a7c59"
-baseRadius = "medium"
+base = "dark"
+primaryColor = "#a87b52"             # bois des cases sombres
+backgroundColor = "#1a1713"
+secondaryBackgroundColor = "#2b261e"
+textColor = "#ece3d0"                # ivoire
+borderColor = "#40382c"
+headingFont = "serif"
+baseRadius = "small"
+showWidgetBorder = true
+
+[theme.sidebar]
+backgroundColor = "#131109"
 
 [browser]
 gatherUsageStats = false

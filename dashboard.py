@@ -32,7 +32,7 @@ MAX_BARRES = 15       # au-delà, un graphique à barres devient illisible
 
 # Une entrée par question métier : le tool MCP qui donne les chiffres et les graphiques possibles
 QUESTIONS = [
-    {"cle": "ouvertures", "titre": "♟️ Les ouvertures",
+    {"cle": "ouvertures", "titre": "♘ Les ouvertures",
      "question": "Quelles sont les ouvertures les plus jouées, et avec quels résultats ?",
      "tool": "stats_ouvertures",
      "options": [
@@ -40,14 +40,14 @@ QUESTIONS = [
          "y = nombre de parties",
          "barres du nombre moyen de coups pour les 8 valeurs les plus fréquentes de famille_ouverture",
      ]},
-    {"cle": "niveau", "titre": "🎓 Le niveau des joueurs",
+    {"cle": "niveau", "titre": "♕ Le niveau des joueurs",
      "question": "Comment le niveau des joueurs change-t-il la durée et la fin des parties ?",
      "tool": "stats_par_elo",
      "options": [
          "barres du nombre de parties par tranche d'Elo",
          "barres du nombre moyen de coups par tranche d'Elo",
      ]},
-    {"cle": "cadence", "titre": "⏱️ La cadence",
+    {"cle": "cadence", "titre": "♖ La cadence",
      "question": "Quelle est la durée moyenne et la répartition des fins de partie selon la cadence ?",
      "tool": "stats_par_cadence",
      "options": [

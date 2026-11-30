@@ -39,7 +39,8 @@ avec une **repair loop**, propose une **analyse autonome** avec **Human-in-the-L
 | `agent.py` | agent `create_agent` + MCP + mémoire ; `run_agent(question, thread_id) -> (réponse, étapes)` |
 | `llm.py` | configuration du modèle (variables d'environnement) |
 | `dashboard.py` | tableau de bord : le LLM choisit et dessine un graphique par question, résultat mis en cache |
-| `app.py` | interface Streamlit (3 pages), thème dans `.streamlit/config.toml` |
+| `app.py` | interface Streamlit (3 pages) |
+| `theme.py` | thème « club d'échecs » (fond, bannière, couleurs des graphiques), avec `.streamlit/config.toml` |
 | `notebook/01_exploration.ipynb` | exploration, nettoyage, test des tools, de l'agent et de la repair loop |
 
 ## Installation
