@@ -1,16 +1,22 @@
 """
-Dashboard automatique — affiché au démarrage de l'application.
+Tableau de bord automatique — affiché à l'ouverture de l'application.
 
-Ici, AUCUNE intervention humaine (pas de Human-in-the-Loop) : le LLM décide seul
-  1. quelles sont les analyses principales à montrer (à partir des chiffres du serveur MCP),
-  2. comment les dessiner (il écrit lui-même la demande de graphique).
-Chaque graphique est ensuite produit par viz.generer_graphique, donc avec la REPAIR LOOP.
-Un graphique qui échoue après 3 essais est simplement écarté et remplacé par la proposition suivante.
+Ici, AUCUNE intervention humaine (pas de Human-in-the-Loop). Pour chacune des 3 questions métier :
+  1. on demande les chiffres au serveur MCP (un tool par question) ;
+  2. le LLM CHOISIT, au vu de ces chiffres, le graphique qui répond le mieux à la question ;
+  3. le LLM ÉCRIT le code de ce graphique (viz.generer_graphique, donc avec la REPAIR LOOP) ;
+  4. un contrôle automatique écarte les graphiques vides ou illisibles ; on essaie alors l'autre.
 
-Le résultat est mis en cache (assets/dashboard_cache.json) : générer un dashboard prend plusieurs
-dizaines de secondes avec un modèle local, inutile de le refaire à chaque rechargement de page.
+Pourquoi une liste de graphiques possibles ? Lors de nos essais, quand le petit modèle formulait
+librement ses demandes, il demandait des graphiques hors sujet ou qu'il ne savait pas programmer.
+La liste ne contient que des nombres de parties et des moyennes ; les pourcentages, qu'il calcule mal,
+restent visibles dans les chiffres de référence.
+
+Le résultat est gardé dans assets/dashboard_cache.json : avec un modèle local, la génération prend du
+temps, inutile de la refaire à chaque ouverture.
 """
 import json
+import math
 import os
 import re
 
@@ -21,105 +27,111 @@ from agent import appeler_tool_sync
 from llm import get_llm
 
 CACHE_PATH = os.path.join(viz.ASSETS_DIR, "dashboard_cache.json")
-HTML_PATH = os.path.join(viz.ASSETS_DIR, "dashboard.html")
 
-N_GRAPHIQUES = 4   # nombre de graphiques affichés
-N_PROPOSITIONS = 7  # le LLM en propose davantage : certains peuvent échouer et être écartés
+MAX_BARRES = 15       # au-delà, un graphique à barres devient illisible
+
+# Une entrée par question métier : le tool MCP qui donne les chiffres et les graphiques possibles
+QUESTIONS = [
+    {"cle": "ouvertures", "titre": "♟️ Les ouvertures",
+     "question": "Quelles sont les ouvertures les plus jouées, et avec quels résultats ?",
+     "tool": "stats_ouvertures",
+     "options": [
+         "barres des 8 valeurs les plus fréquentes de famille_ouverture : x = famille_ouverture, "
+         "y = nombre de parties",
+         "barres du nombre moyen de coups pour les 8 valeurs les plus fréquentes de famille_ouverture",
+     ]},
+    {"cle": "niveau", "titre": "🎓 Le niveau des joueurs",
+     "question": "Comment le niveau des joueurs change-t-il la durée et la fin des parties ?",
+     "tool": "stats_par_elo",
+     "options": [
+         "barres du nombre de parties par tranche d'Elo",
+         "barres du nombre moyen de coups par tranche d'Elo",
+     ]},
+    {"cle": "cadence", "titre": "⏱️ La cadence",
+     "question": "Quelle est la durée moyenne et la répartition des fins de partie selon la cadence ?",
+     "tool": "stats_par_cadence",
+     "options": [
+         "barres du nombre de parties par cadence",
+         "barres du nombre moyen de coups par cadence",
+     ]},
+]
 
 PROMPT_DECISION = """Tu construis le tableau de bord d'une application d'analyse de parties d'échecs.
 
-Voici les chiffres calculés sur le jeu de données :
-{contexte}
+Question métier : {question}
+Chiffres calculés par le serveur d'analyse :
+{chiffres}
 
-Décide des {n} analyses les plus importantes à montrer, chacune sous forme d'UN graphique SIMPLE
-(barres, courbe ou histogramme). Les graphiques doivent être différents les uns des autres.
-Colonnes disponibles : winner (white/black/draw), victory_status, turns (nombre de coups), cadence,
-ecart_elo, elo_moyen, tranche_elo, famille_ouverture, annee, rated.
+Graphiques possibles :
+{menu}
 
-Réponds avec exactement {n} lignes, une par graphique, au format :
-Titre court | description précise du graphique (type, ce qu'on met en X, ce qu'on mesure en Y)
-Ne mets ni numéro, ni tiret, ni autre texte."""
-
-PROMPT_LEGENDE = """Valeurs tracées dans le graphique « {titre} » :
-{valeurs}
-
-Écris UNE phrase en français qui résume ce que montrent ces valeurs. Recopie les chiffres tels quels,
-n'ajoute AUCUN chiffre ni explication qui ne figure pas ci-dessus."""
+Lequel répond le mieux à la question ? Réponds uniquement par son numéro."""
 
 
-def collecter_contexte() -> str:
-    """Récupère les chiffres bruts auprès du serveur MCP (un appel par question métier)."""
-    outils = ("stats_ouvertures", "stats_par_elo", "stats_par_cadence")
-    return "\n\n".join(appeler_tool_sync(nom) for nom in outils)
+def decider_analyses(question: dict, chiffres: str) -> list[str]:
+    """Le LLM choisit un graphique : retourne les demandes, celle choisie en premier, les autres en secours."""
+    options = question["options"]
+    menu = "\n".join(f"{i}. {demande}" for i, demande in enumerate(options, 1))
+    prompt = PROMPT_DECISION.format(question=question["question"], chiffres=chiffres, menu=menu)
+    trouve = re.search(r"\d+", get_llm().invoke(prompt).content)
+    numero = int(trouve.group(0)) if trouve else 1
+    choix = options[numero - 1] if 1 <= numero <= len(options) else options[0]
+    return [choix] + [demande for demande in options if demande != choix]
 
 
-def decider_analyses(contexte: str, n: int = N_PROPOSITIONS) -> list[dict]:
-    """Le LLM choisit les analyses : retourne [{"titre": ..., "demande": ...}, ...]."""
-    brut = get_llm().invoke(PROMPT_DECISION.format(contexte=contexte, n=n)).content
-    analyses = []
-    for ligne in brut.splitlines():
-        ligne = re.sub(r"^\s*(?:[-*•]|\d+[.)])\s*", "", ligne).strip()   # retire numéros / puces éventuels
-        if "|" in ligne:
-            titre, demande = (p.strip() for p in ligne.split("|", 1))
-            if titre and len(demande) > 10:
-                analyses.append({"titre": titre, "demande": demande})
-    return analyses
+def controler(fig) -> str | None:
+    """Contrôle automatique d'un graphique qui s'est exécuté. Retourne la raison du rejet, ou None.
 
-
-def generer_legende(titre: str, valeurs: str) -> str:
-    """Une phrase de lecture du graphique, à partir des valeurs réellement tracées."""
+    La repair loop ne voit que les plantages : on ajoute ici un filet contre les graphiques vides ou
+    illisibles. Il ne garantit PAS que les valeurs sont justes.
+    """
+    if not fig.data:
+        return "graphique sans aucune donnée"
+    trace = fig.data[0]
+    valeurs = trace.x if getattr(trace, "orientation", None) == "h" else trace.y
+    if valeurs is None:
+        return "aucune valeur calculée"
+    valeurs = list(valeurs)
+    if not 2 <= len(valeurs) <= MAX_BARRES:
+        return f"{len(valeurs)} valeurs tracées (attendu : entre 2 et {MAX_BARRES})"
     try:
-        return get_llm().invoke(PROMPT_LEGENDE.format(titre=titre, valeurs=valeurs)).content.strip()
-    except Exception:
-        return ""
+        if any(not math.isfinite(float(v)) for v in valeurs):
+            return "valeurs manquantes"
+    except (TypeError, ValueError):
+        return "les valeurs tracées ne sont pas des nombres"
+    return None
 
 
-def generer_dashboard(n_graphiques: int = N_GRAPHIQUES) -> dict:
-    """Pipeline complet. Retourne {"graphiques": [{titre, demande, figure_json, code, essais, valeurs, legende}],
-    "ecartes": [{titre, erreur}]}."""
-    contexte = collecter_contexte()
-    propositions = decider_analyses(contexte)
-    graphiques, ecartes = [], []
-    for prop in propositions:
-        if len(graphiques) >= n_graphiques:
-            break
-        res = viz.generer_graphique(prop["demande"])
-        if not res["ok"]:
-            ecartes.append({"titre": prop["titre"], "erreur": res["erreurs"][-1]})
+def generer_carte(question: dict) -> dict:
+    """Produit le graphique d'une question : chiffres (MCP) -> choix (LLM) -> graphique (repair loop)."""
+    chiffres = appeler_tool_sync(question["tool"])
+    ecartes = []
+    for demande in decider_analyses(question, chiffres):
+        res = viz.generer_graphique(demande)
+        raison = controler(res["fig"]) if res["ok"] else res["erreurs"][-1]
+        if raison:
+            ecartes.append(f"« {demande} » : {raison}")
             continue
-        fig = res["fig"]
-        valeurs = viz.valeurs_tracees(fig)
-        graphiques.append({
-            "titre": prop["titre"],
-            "demande": prop["demande"],
-            "figure_json": pio.to_json(fig),
-            "code": res["code"],
-            "essais": res["essais"],
-            "valeurs": valeurs,
-            "legende": generer_legende(prop["titre"], valeurs),
-        })
-    return {"graphiques": graphiques, "ecartes": ecartes, "contexte": contexte}
+        return {"ok": True, "demande": demande, "figure_json": pio.to_json(res["fig"]),
+                "code": res["code"], "essais": res["essais"], "chiffres": chiffres, "ecartes": ecartes}
+    return {"ok": False, "chiffres": chiffres, "ecartes": ecartes}
 
 
-def sauvegarder_dashboard(dashboard: dict) -> None:
-    """Cache JSON + export HTML unique (assets/dashboard.html)."""
+def charger_cache() -> dict:
+    """Relit les cartes déjà générées : {clé de la question: carte}. Dictionnaire vide si rien."""
+    try:
+        with open(CACHE_PATH, encoding="utf-8") as f:
+            return json.load(f).get("cartes", {})
+    except (OSError, ValueError):
+        return {}
+
+
+def sauvegarder_cache(cartes: dict) -> None:
     os.makedirs(viz.ASSETS_DIR, exist_ok=True)
     with open(CACHE_PATH, "w", encoding="utf-8") as f:
-        json.dump(dashboard, f, ensure_ascii=False)
-    morceaux = ["<html><head><meta charset='utf-8'><title>Dashboard échecs</title></head><body>",
-                "<h1>Dashboard — parties d'échecs Lichess</h1>"]
-    for i, g in enumerate(dashboard["graphiques"]):
-        fig = pio.from_json(g["figure_json"])
-        morceaux.append(f"<h2>{g['titre']}</h2><p>{g['legende']}</p>")
-        morceaux.append(fig.to_html(full_html=False, include_plotlyjs="cdn" if i == 0 else False))
-    morceaux.append("</body></html>")
-    with open(HTML_PATH, "w", encoding="utf-8") as f:
-        f.write("\n".join(morceaux))
+        json.dump({"cartes": cartes}, f, ensure_ascii=False)
 
 
-def charger_dashboard() -> dict | None:
-    """Relit le dashboard en cache, ou None s'il n'existe pas encore."""
+def effacer_cache() -> None:
     if os.path.exists(CACHE_PATH):
-        with open(CACHE_PATH, encoding="utf-8") as f:
-            return json.load(f)
-    return None
+        os.remove(CACHE_PATH)

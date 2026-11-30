@@ -38,7 +38,8 @@ avec une **repair loop**, propose une **analyse autonome** avec **Human-in-the-L
 | `viz.py` | génération de graphique par le LLM, bac à sable, repair loop, tool local `make_chart` |
 | `agent.py` | agent `create_agent` + MCP + mémoire ; `run_agent(question, thread_id) -> (réponse, étapes)` |
 | `llm.py` | configuration du modèle (variables d'environnement) |
-| `app.py` | interface Streamlit |
+| `dashboard.py` | tableau de bord : le LLM choisit et dessine un graphique par question, résultat mis en cache |
+| `app.py` | interface Streamlit (3 pages), thème dans `.streamlit/config.toml` |
 | `notebook/01_exploration.ipynb` | exploration, nettoyage, test des tools, de l'agent et de la repair loop |
 
 ## Installation
@@ -48,9 +49,8 @@ Python **3.12 ou 3.13** (le 3.15 n'a pas encore de paquets précompilés pour to
 ```powershell
 uv venv .venv --python 3.12
 uv pip install --python .venv\Scripts\python.exe -r requirements.txt
-# data/games_clean.csv est fourni. Pour le régénérer ou exécuter le notebook, télécharger d'abord
-# data/games.csv depuis Kaggle (non versionné : il contient les pseudos des joueurs), puis :
-python prepare_data.py
+.venv\Scripts\activate          # à refaire dans chaque nouveau terminal
+python prepare_data.py          # régénère data/games_clean.csv à partir de data/games.csv (les deux sont fournis)
 ollama pull llama3.2            # modèle local ; ollama serve doit tourner
 ```
 
@@ -63,8 +63,15 @@ Autre modèle ou fournisseur, sans toucher au code : variables `CHESS_MODEL`, `C
 python -m streamlit run app.py
 ```
 
-- **Chat :** posez une question ; les tools appelés sont visibles dans « Étapes de l'agent ».
-- **Analyse autonome (barre latérale) :** l'agent cherche les tendances, propose 3 graphiques, vous **choisissez**, puis **validez / modifiez / annulez** avant la génération.
+Trois pages, au choix dans le menu de gauche :
+
+- **Tableau de bord :** pour chacune des 3 questions, le LLM choisit seul un graphique parmi deux, puis écrit son code.
+  La première génération peut prendre plusieurs minutes, puis le résultat est relu depuis le cache
+  (bouton « Régénérer » pour recommencer).
+- **Discuter avec les données :** posez une question ou cliquez sur un exemple ; les tools appelés sont visibles dans
+  « Étapes de l'agent ».
+- **Analyse guidée :** l'agent cherche les tendances, propose 3 graphiques, vous **choisissez**, puis
+  **validez / modifiez / annulez** avant la génération.
 
 ## Exemples de questions
 
@@ -79,8 +86,13 @@ python -m streamlit run app.py
 ## Limites connues
 
 - **Modèle local de 3 milliards de paramètres.** Lors des tests du 30/11/2026, `llama3.2` a le plus souvent choisi les bons tools, mais a **souvent mal
-  lu les résultats**, et seuls 2 des 6 graphiques du menu étaient justes et lisibles (détails : section 10 du notebook). Fiez-vous aux chiffres affichés
-  sous la réponse. Un autre modèle peut être branché via `CHESS_MODEL`.
+  lu les résultats**. Fiez-vous aux chiffres affichés sous la réponse. Un autre modèle peut être branché via `CHESS_MODEL`.
+- **Graphiques :** les nombres de parties et les moyennes par groupe sont généralement réussis. Les **pourcentages par groupe** et les graphiques à
+  **plusieurs séries** échouent, ou s'affichent avec des chiffres faux ; donner plus de détails dans la demande ou autoriser 6 essais n'a rien changé.
+  Le menu de l'analyse guidée signale ces demandes par ⚠️.
+- **Tableau de bord :** quand il formulait librement ses demandes, le modèle proposait des graphiques hors sujet ou impossibles à programmer. Il
+  choisit donc dans une liste limitée aux nombres et aux moyennes ; un contrôle écarte les graphiques vides ou illisibles, sans garantir que les
+  valeurs sont justes.
 - **Garde-fous :** `make_chart` n'est proposé que si la question réclame un graphique (mots comme « graphique », « courbe », « barres ») ; la longueur
   des réponses est plafonnée ; les exemples des prompts portent sur d'autres sujets que les trois questions.
 - **La repair loop ne détecte que les plantages**, pas un graphique faux qui s'exécute.
@@ -89,6 +101,4 @@ python -m streamlit run app.py
 - **Noms d'ouvertures :** la famille est le texte avant `:`, `|` ou `#`. Le jeu de données distingue par exemple « Queen's Pawn », « Queen's Pawn Game »
   et « Queen's Pawn Opening », qui restent donc séparées.
 - **Taux par ouverture :** les classements par pourcentage ne gardent que les ouvertures jouées au moins 100 fois.
-- **Une repair loop ne détecte que les plantages**, pas un graphique faux qui s'exécute. D'où les exemples dans le prompt, le retour des valeurs tracées à l'agent et l'étape humaine (HITL).
-- **Graphiques complexes** (camembert, nuage de points, multi-séries) : échec fréquent après 3 essais, avec un message clair.
 - **Biais du jeu :** parties de certaines équipes Lichess, période 2013-2017, Elo plutôt moyen ; non représentatif de tous les joueurs.

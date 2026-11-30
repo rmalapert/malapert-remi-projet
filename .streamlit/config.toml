@@ -1,0 +1,7 @@
+# Apparence de l'application (couleur principale : vert « échiquier »)
+[theme]
+primaryColor = "#4a7c59"
+baseRadius = "medium"
+
+[browser]
+gatherUsageStats = false
