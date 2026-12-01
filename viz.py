@@ -3,8 +3,8 @@
 
 Principe (vu en cours) :
   1. On résume le jeu de données et on demande au LLM d'écrire du code Plotly.
-  2. On EXÉCUTE ce code dans un « bac à sable » (sandbox) : le LLM n'a accès qu'à pandas, plotly et
-     au DataFrame `df`, pas au système de fichiers ni à `os`.
+  2. On EXÉCUTE ce code dans un « bac à sable » (sandbox) : ni `import` ni `open`, seulement pandas,
+     plotly et `df`. Protection PARTIELLE : pandas peut encore lire et écrire des fichiers.
   3. Si le code plante, on réinjecte le message d'erreur dans l'historique de la conversation
      et on redemande une version corrigée (REPAIR LOOP). On s'arrête après MAX_ESSAIS tentatives.
 
@@ -37,7 +37,7 @@ MAX_ESSAIS = 3
 # caractères (liste de toutes les propriétés valides) et rempliraient la mémoire du modèle (4 096 tokens).
 MAX_CARACTERES_ERREUR = 500
 
-# Fonctions Python autorisées dans le bac à sable : rien qui touche aux fichiers ou au système
+# Fonctions Python autorisées dans le bac à sable (aucune n'ouvre de fichier ; pandas, lui, le peut)
 BUILTINS_AUTORISES = {
     name: __builtins__[name] if isinstance(__builtins__, dict) else getattr(__builtins__, name)
     for name in [

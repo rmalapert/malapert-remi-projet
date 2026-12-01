@@ -118,10 +118,10 @@ async def _build_agent(avec_graphique: bool):
     """Construit l'agent : démarre le serveur MCP, découvre ses tools, branche LLM + mémoire.
     Le tool local make_chart n'est ajouté que si la question demande un graphique.
 
-    Pourquoi ne pas le garder en cache ? Streamlit appelle asyncio.run() à chaque question, donc une
-    NOUVELLE boucle d'événements à chaque fois ; le client HTTP du LLM créé lors d'un appel précédent
-    resterait lié à une boucle fermée (« RuntimeError: Event loop is closed »). Reconstruire l'agent
-    coûte environ une seconde, la mémoire (globale) est conservée.
+    Pourquoi ne pas le garder en cache ? La liste des tools et la règle 3 du system prompt DÉPENDENT
+    de la question (avec ou sans graphique). Reconstruire l'agent à chaque fois est la solution la
+    plus simple : le serveur MCP redonne alors la liste de ses tools. La mémoire, elle, est globale :
+    elle est donc conservée d'une question à l'autre.
     """
     client = _client_mcp()
     tools_mcp = await client.get_tools()     # découverte des tools via le protocole MCP
